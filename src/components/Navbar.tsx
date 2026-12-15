@@ -16,6 +16,7 @@ import type { PublicUser } from "@/lib/auth";
 import { fetchCachedJson } from "@/lib/client-cache";
 import { InspectModal } from "./InspectModal";
 import { AuthModal } from "./AuthModal";
+import { getMobileNavState } from "./mobile-nav";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -92,6 +93,8 @@ export function Navbar() {
       cancelled = true;
     };
   }, []);
+
+  const mobileNav = getMobileNavState(pathname, Boolean(user));
 
   return (
     <>
@@ -294,10 +297,11 @@ export function Navbar() {
       >
         <div className="grid grid-cols-5">
           <Link
-            href="/"
+            href={mobileNav.tank.href}
+            aria-current={mobileNav.tank.current}
             className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
             style={{
-              color: pathname === "/" ? "var(--accent-sun)" : "var(--ink-muted)",
+              color: mobileNav.tank.current ? "var(--accent-sun)" : "var(--ink-muted)",
             }}
           >
             <Compass className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -305,14 +309,11 @@ export function Navbar() {
           </Link>
 
           <Link
-            href={user ? "/similar" : "/how-it-works"}
+            href={mobileNav.explore.href}
+            aria-current={mobileNav.explore.current}
             className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
             style={{
-              color:
-                pathname.startsWith("/similar") ||
-                pathname.startsWith("/how-it-works")
-                  ? "var(--accent-cyan)"
-                  : "var(--ink-muted)",
+              color: mobileNav.explore.current ? "var(--accent-cyan)" : "var(--ink-muted)",
             }}
           >
             <GitCompareArrows className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -320,14 +321,11 @@ export function Navbar() {
           </Link>
 
           <Link
-            href={user ? "/saved" : "/universities"}
+            href={mobileNav.library.href}
+            aria-current={mobileNav.library.current}
             className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
             style={{
-              color:
-                pathname.startsWith("/saved") ||
-                pathname.startsWith("/universities")
-                  ? "var(--accent-gold)"
-                  : "var(--ink-muted)",
+              color: mobileNav.library.current ? "var(--accent-gold)" : "var(--ink-muted)",
             }}
           >
             {user ? (
@@ -339,12 +337,11 @@ export function Navbar() {
           </Link>
 
           <Link
-            href="/activity"
+            href={mobileNav.activity.href}
+            aria-current={mobileNav.activity.current}
             className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
             style={{
-              color: pathname.startsWith("/activity")
-                ? "var(--accent-cyan)"
-                : "var(--ink-muted)",
+              color: mobileNav.activity.current ? "var(--accent-cyan)" : "var(--ink-muted)",
             }}
           >
             <Flame className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
