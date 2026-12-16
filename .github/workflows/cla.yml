@@ -1,10 +1,17 @@
 name: CLA Check
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: ["CLA Trigger"]
+    types: [completed]
   issue_comment:
     types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to check"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,7 +19,7 @@ permissions:
   statuses: write
 
 concurrency:
-  group: cla-check-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: cla-check-${{ github.event.issue.number || github.event.inputs.pr_number || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +27,8 @@ jobs:
     name: MergeTank CLA
     runs-on: ubuntu-latest
     if: >-
-      github.event_name == 'pull_request_target' ||
+      github.event_name == 'workflow_run' ||
+      github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request != null)
     steps:
       - name: Verify or record CLA signature
@@ -41,9 +49,34 @@ jobs:
             ]);
 
             const { owner, repo } = context.repo;
-            const prNumber = context.payload.pull_request
-              ? context.payload.pull_request.number
-              : context.payload.issue.number;
+
+            // Resolve PR number safely across issue_comment, workflow_dispatch, and fork workflow_run
+            let prNumber = null;
+            if (context.eventName === "issue_comment") {
+              prNumber = context.payload.issue.number;
+            } else if (context.eventName === "workflow_dispatch") {
+              prNumber = Number(context.payload.inputs.pr_number);
+            } else if (context.eventName === "workflow_run") {
+              const linked = context.payload.workflow_run.pull_requests || [];
+              if (linked.length > 0) {
+                prNumber = linked[0].number;
+              } else {
+                const headSha = context.payload.workflow_run.head_sha;
+                const { data: openPrs } = await github.rest.pulls.list({
+                  owner,
+                  repo,
+                  state: "open",
+                  per_page: 100
+                });
+                const match = openPrs.find((p) => p.head.sha === headSha);
+                if (match) prNumber = match.number;
+              }
+            }
+
+            if (!prNumber || Number.isNaN(prNumber)) {
+              core.info("No matching open pull request found for this event.");
+              return;
+            }
 
             // Always fetch full PR metadata via API (never check out untrusted PR code)
             const { data: pr } = await github.rest.pulls.get({
@@ -203,7 +236,7 @@ jobs:
               return;
             }
 
-            // Unsigned pull_request_target event: post instructions & fail check
+            // Unsigned PR event: post instructions & fail check
             await upsertBotComment(
               [
                 `Hi @${authorLogin}, thanks for your contribution to **MergeTank**!`,
