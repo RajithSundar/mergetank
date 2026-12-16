@@ -1,0 +1,15 @@
+name: CLA Trigger
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record PR metadata for CLA Check
+        run: echo "Triggering MergeTank CLA check for PR #${{ github.event.pull_request.number }}"
