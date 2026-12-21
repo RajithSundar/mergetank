@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import { fetchCachedJson } from "@/lib/client-cache";
+import { buildMobileNavItems, type MobileNavItemId } from "@/lib/navigation";
 import { InspectModal } from "./InspectModal";
 import { AuthModal } from "./AuthModal";
 
@@ -92,6 +93,25 @@ export function Navbar() {
       cancelled = true;
     };
   }, []);
+
+  const mobileNavItems = buildMobileNavItems(pathname, Boolean(user));
+
+  function renderMobileIcon(id: MobileNavItemId) {
+    switch (id) {
+      case "tank":
+        return <Compass className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+      case "discover":
+        return <GitCompareArrows className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+      case "collection":
+        return user ? (
+          <Bookmark className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+        );
+      case "activity":
+        return <Flame className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+    }
+  }
 
   return (
     <>
@@ -293,63 +313,20 @@ export function Navbar() {
         }}
       >
         <div className="grid grid-cols-5">
-          <Link
-            href="/"
-            className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
-            style={{
-              color: pathname === "/" ? "var(--accent-sun)" : "var(--ink-muted)",
-            }}
-          >
-            <Compass className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            <span>Tank</span>
-          </Link>
-
-          <Link
-            href={user ? "/similar" : "/how-it-works"}
-            className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
-            style={{
-              color:
-                pathname.startsWith("/similar") ||
-                pathname.startsWith("/how-it-works")
-                  ? "var(--accent-cyan)"
-                  : "var(--ink-muted)",
-            }}
-          >
-            <GitCompareArrows className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            <span>{user ? "Similar" : "Guide"}</span>
-          </Link>
-
-          <Link
-            href={user ? "/saved" : "/universities"}
-            className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
-            style={{
-              color:
-                pathname.startsWith("/saved") ||
-                pathname.startsWith("/universities")
-                  ? "var(--accent-gold)"
-                  : "var(--ink-muted)",
-            }}
-          >
-            {user ? (
-              <Bookmark className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            )}
-            <span>{user ? "Saved" : "Campuses"}</span>
-          </Link>
-
-          <Link
-            href="/activity"
-            className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
-            style={{
-              color: pathname.startsWith("/activity")
-                ? "var(--accent-cyan)"
-                : "var(--ink-muted)",
-            }}
-          >
-            <Flame className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            <span>Activity</span>
-          </Link>
+          {mobileNavItems.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              aria-current={item.ariaCurrent}
+              className="btn-press flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium"
+              style={{
+                color: item.ariaCurrent ? item.activeColor : "var(--ink-muted)",
+              }}
+            >
+              {renderMobileIcon(item.id)}
+              <span>{item.label}</span>
+            </Link>
+          ))}
 
           <button
             type="button"
