@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveGitHubToken } from "@/lib/auth";
+import { getActiveGitHubToken, getSession } from "@/lib/auth";
+import { invalidateCache } from "@/lib/cache";
 import { enrichSingleRepo, parseRepoIdentifier } from "@/lib/github";
 import { getRepositoryDetail } from "@/lib/queries";
+import { checkRateLimit } from "@/lib/security";
 
 const bodySchema = z.object({
   repo: z.string().min(3).max(200),
@@ -29,6 +31,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Format must be owner/repo or a github.com repository URL" },
       { status: 400 }
+    );
+  }
+
+  const session = await getSession();
+  const rlKey = session?.login
+    ? `inspect:${session.login.toLowerCase()}`
+    : `inspect:ip:${req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon"}`;
+  const rl = checkRateLimit(rlKey, 15, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Rate limit reached. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
 
@@ -61,6 +75,7 @@ export async function POST(req: NextRequest) {
         { status: 404 }
       );
     }
+    invalidateCache();
     return NextResponse.json({
       ...result,
       owner: ident.owner,

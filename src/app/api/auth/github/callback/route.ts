@@ -8,18 +8,10 @@ import {
 } from "@/lib/auth";
 import { getDb, ensureSchema } from "@/db";
 import { userProfiles } from "@/db/schema";
-
-function getRequestOrigin(req: NextRequest): string {
-  const proto =
-    req.headers.get("x-forwarded-proto") ??
-    req.nextUrl.protocol.replace(":", "");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (host) return `${proto}://${host}`;
-  return req.nextUrl.origin;
-}
+import { resolveSafeOrigin, safeCompare } from "@/lib/security";
 
 export async function GET(req: NextRequest) {
-  const origin = getRequestOrigin(req);
+  const origin = resolveSafeOrigin(req);
 
   if (!isGitHubOAuthConfigured()) {
     return NextResponse.redirect(new URL("/?auth=oauth_unconfigured", origin));
@@ -29,7 +21,7 @@ export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get("state");
   const expectedState = req.cookies.get(OAUTH_STATE_COOKIE)?.value;
 
-  if (!code || !state || !expectedState || state !== expectedState) {
+  if (!code || !state || !expectedState || !safeCompare(state, expectedState)) {
     return NextResponse.redirect(new URL("/?auth=state_mismatch", origin));
   }
 

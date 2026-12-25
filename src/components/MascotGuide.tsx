@@ -579,7 +579,7 @@ export function MascotGuide({
       {/* 3. Resident Animated Octo living cleanly in the bottom-right corner */}
       {showFloatingPill && !promptOpen && !tourActive && (
         <div
-          className="fixed bottom-16 right-3 z-30 flex items-end gap-1.5 md:bottom-3 md:right-3"
+          className="fixed bottom-[76px] right-3 z-30 flex items-end gap-1.5 md:bottom-4 md:right-4"
           aria-label="Octo walkthrough mascot"
         >
           <div className="mb-2 flex items-center gap-1">

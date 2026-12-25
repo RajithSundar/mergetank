@@ -22,17 +22,17 @@ export function PipelineIllustration() {
             height="20"
             patternUnits="userSpaceOnUse"
           >
-            <circle cx="10" cy="10" r="1" fill="#0B0B0D" opacity="0.1" />
+            <circle cx="10" cy="10" r="1" fill="#8FB5FF" opacity="0.18" />
           </pattern>
         </defs>
         <rect width="800" height="220" fill="url(#pipeDots)" />
 
         {/* Connectors */}
-        <path d="M 210 110 L 284 110" stroke="#0B0B0D" strokeWidth="2.5" />
-        <polygon points="290,110 278,103 278,117" fill="#0B0B0D" />
+        <path d="M 210 110 L 284 110" stroke="#5CE1E6" strokeWidth="3" />
+        <polygon points="290,110 277,102 277,118" fill="#5CE1E6" />
 
-        <path d="M 480 110 L 554 110" stroke="#0B0B0D" strokeWidth="2.5" />
-        <polygon points="560,110 548,103 548,117" fill="#0B0B0D" />
+        <path d="M 480 110 L 554 110" stroke="#5CE1E6" strokeWidth="3" />
+        <polygon points="560,110 547,102 547,118" fill="#5CE1E6" />
 
         {/* Stage 1: GH Archive */}
         <g transform="translate(36 52)">

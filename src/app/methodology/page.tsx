@@ -1,32 +1,44 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { PipelineIllustration } from "@/components/PipelineIllustration";
 
+export const metadata: Metadata = {
+  title: "Methodology — MergeTank",
+  description:
+    "How MergeTank's 6-factor ML v2 velocity model scores open-source GitHub repositories using GH Archive and GraphQL data.",
+};
+
 export default function MethodologyPage() {
   const weights = [
     {
-      factor: "External merge volume (35%)",
+      factor: "External merge volume (28%)",
       detail:
         "Log-scaled count of merged PRs authored by external contributors (FIRST_TIME_CONTRIBUTOR, CONTRIBUTOR, NONE) over the last 30 days.",
     },
     {
-      factor: "External merge rate (25%)",
+      factor: "External merge rate (22%)",
       detail:
-        "Ratio of merged to total closed external PRs, smoothed with a small Bayesian prior so a 1/1 repo does not outrank a 45/50 repo.",
+        "Ratio of merged to total closed external PRs, smoothed with a Bayesian prior so a 1/1 repo does not outrank a 45/50 repo.",
     },
     {
-      factor: "Median turnaround speed (20%)",
+      factor: "Median turnaround speed (18%)",
       detail:
         "Full credit when median human time-to-merge is 4 hours or less, decaying smoothly toward 7 days.",
     },
     {
-      factor: "Community breadth and cadence (10%)",
+      factor: "Recent 7-day momentum (12%)",
+      detail:
+        "Measures whether the repository merged human PRs in the last 7 days so recently stalled projects sink quickly.",
+    },
+    {
+      factor: "Community breadth & cadence (12%)",
       detail:
         "Distinct external authors plus total human PR throughput over 30 days.",
     },
     {
-      factor: "Onboarding readiness (10%)",
+      factor: "Onboarding readiness (8%)",
       detail:
         "Open good first issue tickets, help wanted labels, and a CONTRIBUTING.md guide.",
     },

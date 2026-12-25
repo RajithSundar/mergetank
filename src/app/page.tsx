@@ -231,7 +231,7 @@ export default async function HomePage() {
       />
 
       <footer
-        className="border-t py-8"
+        className="border-t py-8 pb-24 md:pb-14"
         style={{
           borderColor: "var(--border-hairline)",
           backgroundColor: "var(--bg-canvas)",

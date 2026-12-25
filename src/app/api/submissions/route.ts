@@ -7,6 +7,7 @@ import { enrichSingleRepo, parseRepoIdentifier } from "@/lib/github";
 import { isTrustedCampusOrg } from "@/lib/university-matching";
 import { getDb, ensureSchema } from "@/db";
 import { repoSubmissions, repoUniversities } from "@/db/schema";
+import { checkRateLimit } from "@/lib/security";
 
 const submitSchema = z.object({
   repo: z.string().min(3).max(200),
@@ -20,6 +21,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Sign in with GitHub first to flag a repository." },
       { status: 401 }
+    );
+  }
+
+  const rl = checkRateLimit(`submit:${session.login.toLowerCase()}`, 10, 10 * 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many submissions. Please wait ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
 

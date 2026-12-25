@@ -1178,7 +1178,7 @@ export function LivingTankHero({
         </div>
 
         {/* Mobile pixel repo selector chips (< sm) */}
-        <div className="relative z-10 mt-6 flex gap-2 overflow-x-auto px-4 pb-2 sm:hidden">
+        <div className="relative z-10 mt-6 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:hidden">
           {tankRepos.slice(0, 8).map((repo, idx) => {
             const isSelected = idx === selectedIndex;
             const slot = BUBBLE_SLOTS[idx];
@@ -1210,9 +1210,9 @@ export function LivingTankHero({
         {activeRepo && (
           <div
             data-tour="tank-dock"
-            className="relative z-20 mx-auto max-w-[1320px] px-4 pb-6 pt-3 sm:px-6 lg:px-8 lg:pb-8"
+            className="relative z-20 mx-auto max-w-[1320px] px-4 pb-6 pt-3 sm:px-6 lg:px-8 lg:pb-16"
           >
-            <div className="glass-panel flex flex-wrap items-center justify-between gap-4 p-4 sm:px-6 sm:py-4">
+            <div className="glass-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-4">
               <div key={activeRepo.id} className="mask-wipe-in min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span

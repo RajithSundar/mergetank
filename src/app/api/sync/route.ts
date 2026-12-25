@@ -17,6 +17,7 @@ import {
 } from "@/lib/university-matching";
 import { syncUniversityOrgsBatch } from "@/lib/university-sync";
 import { invalidateCache } from "@/lib/cache";
+import { checkRateLimit } from "@/lib/security";
 
 export const maxDuration = 60;
 
@@ -218,6 +219,16 @@ export async function POST(req: NextRequest) {
     if (body.mode === "auto") mode = "auto";
   } catch {
     // defaults are fine
+  }
+
+  if (mode === "manual") {
+    const rl = checkRateLimit(`sync:${session.login.toLowerCase()}`, 1, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Please wait ${rl.retryAfterSec}s before triggering another manual sync.` },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
   }
 
   await ensureSchema();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -7,6 +8,12 @@ import { listUniversities } from "@/lib/universities";
 import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "University Hubs — MergeTank",
+  description:
+    "Browse 38+ NIRF India & global CS university open-source hubs and active student repositories on MergeTank.",
+};
 
 export default async function UniversitiesPage() {
   const session = await getSession();

@@ -7,6 +7,7 @@
  */
 
 import { cached } from "./cache";
+import { isValidRepoFullName } from "./security";
 
 export interface DeepRepoProfile {
   readmeExcerpt: string;
@@ -43,6 +44,7 @@ const IGNORED_PY_KEYS = new Set([
 ]);
 
 async function fetchRawFile(fullName: string, filePath: string): Promise<string> {
+  if (!isValidRepoFullName(fullName)) return "";
   const url = `https://raw.githubusercontent.com/${fullName}/HEAD/${filePath}`;
   try {
     const res = await fetch(url, {

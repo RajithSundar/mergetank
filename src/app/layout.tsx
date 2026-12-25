@@ -15,9 +15,24 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://mergetank.vercel.app"),
   title: "MergeTank — Find GitHub repos that actually merge PRs",
   description:
     "Search open-source GitHub repositories ranked by human PR merge frequency, external contributor acceptance rate, and median time to merge.",
+  openGraph: {
+    title: "MergeTank — Find GitHub repos that actually merge PRs",
+    description:
+      "1,110+ active GitHub repos ranked by real 30-day human PR velocity, external acceptance rate, and median merge time. Built for open-source contributors and students.",
+    url: "https://mergetank.vercel.app",
+    siteName: "MergeTank",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "MergeTank — Find GitHub repos that actually merge PRs",
+    description:
+      "1,110+ active GitHub repos ranked by real 30-day human PR velocity, external acceptance rate, and median merge time.",
+  },
 };
 
 export default function RootLayout({

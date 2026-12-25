@@ -12,9 +12,10 @@ import {
 } from "@/lib/similarity";
 import { inspectRepoDeep } from "@/lib/repo-inspect";
 import { cached } from "@/lib/cache";
+import { checkRateLimit, REPO_FULL_NAME_REGEX } from "@/lib/security";
 
 const searchBodySchema = z.object({
-  fullName: z.string().min(1).max(200),
+  fullName: z.string().regex(REPO_FULL_NAME_REGEX).refine((v) => !v.includes("..")),
   name: z.string().min(1).max(120),
   description: z.string().max(1000).nullable().optional(),
   primaryLanguage: z.string().max(80).nullable().optional(),
@@ -59,6 +60,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Sign in with GitHub to search for similar repositories." },
       { status: 401 }
+    );
+  }
+
+  const rl = checkRateLimit(`similar:${session.login.toLowerCase()}`, 20, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many similarity searches. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
 

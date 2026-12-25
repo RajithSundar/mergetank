@@ -1,18 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isGitHubOAuthConfigured, OAUTH_STATE_COOKIE } from "@/lib/auth";
-
-function getRequestOrigin(req: NextRequest): string {
-  const proto =
-    req.headers.get("x-forwarded-proto") ??
-    req.nextUrl.protocol.replace(":", "");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (host) return `${proto}://${host}`;
-  return req.nextUrl.origin;
-}
+import { resolveSafeOrigin } from "@/lib/security";
 
 export async function GET(req: NextRequest) {
-  const origin = getRequestOrigin(req);
+  const origin = resolveSafeOrigin(req);
 
   if (!isGitHubOAuthConfigured()) {
     return NextResponse.redirect(new URL("/?auth=oauth_unconfigured", origin));

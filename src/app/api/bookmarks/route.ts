@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { isValidRepoFullName } from "@/lib/security";
 import {
   listBookmarkedRepoIds,
   listBookmarkedRepos,
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  if (!repoId || !repoId.includes("/")) {
+  if (!isValidRepoFullName(repoId)) {
     return NextResponse.json(
       { error: "Valid repoId (owner/name) is required." },
       { status: 400 }
@@ -52,11 +53,14 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await toggleBookmark(session.login, repoId);
-    // Incrementally re-learn the user's taste profile in the background when they save a repo
+    // Incrementally re-learn the user's taste profile after responding (safe on Vercel serverless)
     if (result.saved) {
-      void buildAndSaveUserInterestProfile(session.login, session.token).catch(
-        () => {}
-      );
+      after(async () => {
+        await buildAndSaveUserInterestProfile(
+          session.login,
+          session.token
+        ).catch(() => {});
+      });
     }
     return NextResponse.json({
       ok: true,
