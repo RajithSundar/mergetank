@@ -1,14 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
-gsap.registerPlugin(ScrollTrigger);
 
 /**
- * GSAP ScrollTrigger wrapper for crisp frame-snapped pixel card reveals
- * below the fold. Respects prefers-reduced-motion automatically.
+ * Lightweight IntersectionObserver wrapper for crisp frame-snapped pixel card
+ * reveals below the fold. Respects prefers-reduced-motion automatically.
  */
 export function PixelScrollSection({
   children,
@@ -26,26 +22,38 @@ export function PixelScrollSection({
     if (!el) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const ctx = gsap.context(() => {
-      const cards = el.querySelectorAll(".surface-card, .pixel-panel-pink");
-      if (cards.length > 0) {
-        gsap.from(cards, {
-          y: 16,
-          opacity: 0,
-          duration: 0.35,
-          stagger: 0.08,
-          ease: "steps(4)",
-          clearProps: "transform,opacity",
-          scrollTrigger: {
-            trigger: el,
-            start: "top 85%",
-            once: true,
-          },
-        });
-      }
-    }, el);
+    const cards = Array.from(
+      el.querySelectorAll<HTMLElement>(".surface-card, .pixel-panel-pink")
+    );
+    if (cards.length === 0) return;
 
-    return () => ctx.revert();
+    for (const card of cards) {
+      card.style.opacity = "0";
+      card.style.transform = "translateY(16px)";
+      card.style.transition =
+        "opacity 350ms steps(4), transform 350ms steps(4)";
+    }
+
+    const reveal = () => {
+      cards.forEach((card, idx) => {
+        card.style.transitionDelay = `${idx * 80}ms`;
+        card.style.opacity = "1";
+        card.style.transform = "translateY(0)";
+      });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          reveal();
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "0px 0px -15% 0px", threshold: 0.05 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   return (

@@ -235,7 +235,9 @@ export async function POST(req: NextRequest) {
   const db = getDb();
   const startedAt = Date.now();
 
-  // For automatic sign-in syncs, skip if another user already synced fresh repos within the last 5 minutes
+  // Shared Turso cooldown across all serverless instances:
+  // - auto sign-in sync skips if another sync succeeded within 5 minutes
+  // - manual sync throttles if any sync started or finished within 60 seconds
   if (mode === "auto") {
     const fiveMinAgo = startedAt - 5 * 60_000;
     const recentRun = await db
@@ -257,6 +259,32 @@ export async function POST(req: NextRequest) {
         source: "shared-cache",
         enriched: 0,
       });
+    }
+  } else {
+    const oneMinAgo = startedAt - 60_000;
+    const recentManual = await db
+      .select({ id: syncRuns.id, startedAt: syncRuns.startedAt })
+      .from(syncRuns)
+      .where(
+        and(
+          or(eq(syncRuns.status, "running"), eq(syncRuns.status, "success")),
+          gt(syncRuns.startedAt, oneMinAgo)
+        )
+      )
+      .orderBy(desc(syncRuns.startedAt))
+      .limit(1);
+
+    if (recentManual.length > 0) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((recentManual[0].startedAt + 60_000 - startedAt) / 1000)
+      );
+      return NextResponse.json(
+        {
+          error: `A sync just ran across the tank. Please wait ${retryAfterSec}s before triggering another.`,
+        },
+        { status: 429, headers: { "Retry-After": String(retryAfterSec) } }
+      );
     }
   }
 

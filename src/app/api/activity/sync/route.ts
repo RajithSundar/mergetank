@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { computeActivitySummary, type ActivityPrInput } from "@/lib/activity";
 import { syncHallOfFame } from "@/lib/hall-of-fame";
+import { checkRateLimit } from "@/lib/security";
 
 interface SearchPrNode {
   number?: number;
@@ -30,6 +31,20 @@ export async function POST() {
     return NextResponse.json(
       { error: "Sign in with GitHub first to sync your contribution activity." },
       { status: 401 }
+    );
+  }
+
+  const rl = checkRateLimit(
+    `activity-sync:${session.login.toLowerCase()}`,
+    2,
+    60_000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: `Please wait ${rl.retryAfterSec}s before syncing your activity again.`,
+      },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
 
@@ -125,24 +140,12 @@ export async function POST() {
 
     const summary = computeActivitySummary(prs, now);
 
-    // Upsert profile summary for leaderboard
-    await db
-      .insert(userProfiles)
-      .values({
-        login: loginKey,
-        name: session.name ?? session.login,
-        avatarUrl: session.avatarUrl,
-        mergedPrs90d: summary.mergedPrs90d,
-        openPrs90d: summary.openPrs90d,
-        mergepulsePrs90d: summary.mergepulsePrs90d,
-        currentStreakDays: summary.currentStreakDays,
-        longestStreakDays: summary.longestStreakDays,
-        activityScore: summary.activityScore,
-        lastSyncedAt: now.getTime(),
-      })
-      .onConflictDoUpdate({
-        target: userProfiles.login,
-        set: {
+    // Atomically update profile summary and replace recent contributions
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(userProfiles)
+        .values({
+          login: loginKey,
           name: session.name ?? session.login,
           avatarUrl: session.avatarUrl,
           mergedPrs90d: summary.mergedPrs90d,
@@ -152,34 +155,50 @@ export async function POST() {
           longestStreakDays: summary.longestStreakDays,
           activityScore: summary.activityScore,
           lastSyncedAt: now.getTime(),
-        },
-      });
-
-    // Replace recent contributions for this user
-    await db
-      .delete(userContributions)
-      .where(eq(userContributions.login, loginKey));
-
-    if (prs.length > 0) {
-      await db.insert(userContributions).values(
-        prs.map((pr) => {
-          const eventStr = pr.mergedAt ?? pr.createdAt;
-          const ms = Date.parse(eventStr) || now.getTime();
-          return {
-            id: `${loginKey}:${pr.repoFullName.toLowerCase()}#${pr.prNumber}`,
-            login: loginKey,
-            repoFullName: pr.repoFullName,
-            prNumber: pr.prNumber,
-            title: pr.title,
-            url: pr.url,
-            state: pr.state,
-            viaMergePulse: pr.viaMergePulse,
-            activityDate: new Date(ms).toISOString().slice(0, 10),
-            occurredAt: ms,
-          };
         })
-      );
-    }
+        .onConflictDoUpdate({
+          target: userProfiles.login,
+          set: {
+            name: session.name ?? session.login,
+            avatarUrl: session.avatarUrl,
+            mergedPrs90d: summary.mergedPrs90d,
+            openPrs90d: summary.openPrs90d,
+            mergepulsePrs90d: summary.mergepulsePrs90d,
+            currentStreakDays: summary.currentStreakDays,
+            longestStreakDays: summary.longestStreakDays,
+            activityScore: summary.activityScore,
+            lastSyncedAt: now.getTime(),
+          },
+        });
+
+      await tx
+        .delete(userContributions)
+        .where(eq(userContributions.login, loginKey));
+
+      if (prs.length > 0) {
+        await tx
+          .insert(userContributions)
+          .values(
+            prs.map((pr) => {
+              const eventStr = pr.mergedAt ?? pr.createdAt;
+              const ms = Date.parse(eventStr) || now.getTime();
+              return {
+                id: `${loginKey}:${pr.repoFullName.toLowerCase()}#${pr.prNumber}`,
+                login: loginKey,
+                repoFullName: pr.repoFullName,
+                prNumber: pr.prNumber,
+                title: pr.title,
+                url: pr.url,
+                state: pr.state,
+                viaMergePulse: pr.viaMergePulse,
+                activityDate: new Date(ms).toISOString().slice(0, 10),
+                occurredAt: ms,
+              };
+            })
+          )
+          .onConflictDoNothing();
+      }
+    });
 
     // Check & permanently induct into the Founding 10 Hall of Fame if eligible
     await syncHallOfFame().catch((hofErr) => {

@@ -24,6 +24,12 @@ import { SubmitRepoModal } from "./SubmitRepoModal";
 import { BookmarkButton } from "./BookmarkButton";
 import { trackRepoClick } from "@/lib/track-client";
 import { fetchCachedJson } from "@/lib/client-cache";
+import {
+  countActiveDirectoryFilters,
+  isDefaultDirectoryView,
+  parseDirectoryFilters,
+  serializeDirectoryFilters,
+} from "@/lib/directory-filters";
 
 interface DirectoryExplorerProps {
   initialItems: RepoListItem[];
@@ -86,25 +92,21 @@ export function DirectoryExplorer({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [q, setQ] = useState(searchParams.get("q") ?? "");
-  const [language, setLanguage] = useState(searchParams.get("language") ?? "");
-  const [topic, setTopic] = useState(searchParams.get("topic") ?? "");
-  const [maxMergeHours, setMaxMergeHours] = useState(
-    searchParams.get("maxMergeHours") ?? ""
-  );
+  const initialFilters = parseDirectoryFilters(searchParams);
+
+  const [q, setQ] = useState(initialFilters.q);
+  const [language, setLanguage] = useState(initialFilters.language);
+  const [topic, setTopic] = useState(initialFilters.topic);
+  const [maxMergeHours, setMaxMergeHours] = useState(initialFilters.maxMergeHours);
   const [mergedWithinDays, setMergedWithinDays] = useState(
-    searchParams.get("mergedWithinDays") ?? ""
+    initialFilters.mergedWithinDays
   );
   const [goodFirstIssuesOnly, setGoodFirstIssuesOnly] = useState(
-    searchParams.get("goodFirstIssuesOnly") === "true"
+    initialFilters.goodFirstIssuesOnly
   );
-  const [hideBotHeavy, setHideBotHeavy] = useState(
-    searchParams.get("hideBotHeavy") !== "false"
-  );
-  const [sort, setSort] = useState<RepoSort>(
-    (searchParams.get("sort") as RepoSort) || "velocity"
-  );
-  const [page, setPage] = useState(Number(searchParams.get("page") ?? 1) || 1);
+  const [hideBotHeavy, setHideBotHeavy] = useState(initialFilters.hideBotHeavy);
+  const [sort, setSort] = useState<RepoSort>(initialFilters.sort);
+  const [page, setPage] = useState(initialFilters.page);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const [items, setItems] = useState<RepoListItem[]>(initialItems);
@@ -134,15 +136,16 @@ export function DirectoryExplorer({
   }, []);
 
   useEffect(() => {
-    setQ(searchParams.get("q") ?? "");
-    setLanguage(searchParams.get("language") ?? "");
-    setTopic(searchParams.get("topic") ?? "");
-    setMaxMergeHours(searchParams.get("maxMergeHours") ?? "");
-    setMergedWithinDays(searchParams.get("mergedWithinDays") ?? "");
-    setGoodFirstIssuesOnly(searchParams.get("goodFirstIssuesOnly") === "true");
-    setHideBotHeavy(searchParams.get("hideBotHeavy") !== "false");
-    setSort((searchParams.get("sort") as RepoSort) || "velocity");
-    setPage(Number(searchParams.get("page") ?? 1) || 1);
+    const next = parseDirectoryFilters(searchParams);
+    setQ(next.q);
+    setLanguage(next.language);
+    setTopic(next.topic);
+    setMaxMergeHours(next.maxMergeHours);
+    setMergedWithinDays(next.mergedWithinDays);
+    setGoodFirstIssuesOnly(next.goodFirstIssuesOnly);
+    setHideBotHeavy(next.hideBotHeavy);
+    setSort(next.sort);
+    setPage(next.page);
   }, [searchParams]);
 
   const fetchResults = useCallback(async (params: URLSearchParams) => {
@@ -164,35 +167,29 @@ export function DirectoryExplorer({
   }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    if (language) params.set("language", language);
-    if (topic) params.set("topic", topic);
-    if (maxMergeHours) params.set("maxMergeHours", maxMergeHours);
-    if (mergedWithinDays) params.set("mergedWithinDays", mergedWithinDays);
-    if (goodFirstIssuesOnly) params.set("goodFirstIssuesOnly", "true");
-    if (hideBotHeavy) params.set("hideBotHeavy", "true");
-    if (sort !== "velocity") params.set("sort", sort);
-    if (page > 1) params.set("page", String(page));
+    const filterState = {
+      q,
+      language,
+      topic,
+      maxMergeHours,
+      mergedWithinDays,
+      goodFirstIssuesOnly,
+      hideBotHeavy,
+      sort,
+      page,
+    };
+    const isDefaultView = isDefaultDirectoryView(filterState);
 
     // Skip redundant fetch on initial mount when showing default SSR results
     if (isFirstMount.current) {
       isFirstMount.current = false;
-      const isDefaultView =
-        !q.trim() &&
-        !language &&
-        !topic &&
-        !maxMergeHours &&
-        !mergedWithinDays &&
-        !goodFirstIssuesOnly &&
-        hideBotHeavy &&
-        sort === "velocity" &&
-        page === 1;
       if (isDefaultView) return;
     }
 
+    const params = serializeDirectoryFilters(filterState);
+
     const timer = setTimeout(() => {
-      const qs = params.toString();
+      const qs = isDefaultView ? "" : params.toString();
       router.replace(qs ? `/?${qs}#directory` : "/#directory", { scroll: false });
       fetchResults(params);
     }, 180);
@@ -212,13 +209,17 @@ export function DirectoryExplorer({
     fetchResults,
   ]);
 
-  const activeFilterCount =
-    (language ? 1 : 0) +
-    (topic ? 1 : 0) +
-    (maxMergeHours ? 1 : 0) +
-    (mergedWithinDays ? 1 : 0) +
-    (goodFirstIssuesOnly ? 1 : 0) +
-    (sort !== "velocity" ? 1 : 0);
+  const activeFilterCount = countActiveDirectoryFilters({
+    q,
+    language,
+    topic,
+    maxMergeHours,
+    mergedWithinDays,
+    goodFirstIssuesOnly,
+    hideBotHeavy,
+    sort,
+    page,
+  });
 
   const hasActiveFilters = Boolean(q.trim() || activeFilterCount > 0);
 
@@ -284,14 +285,20 @@ export function DirectoryExplorer({
           setSyncSuccess(true);
           setTimeout(() => setSyncSuccess(false), 2200);
           router.refresh();
-          const params = new URLSearchParams();
-          if (q.trim()) params.set("q", q.trim());
-          if (language) params.set("language", language);
-          if (topic) params.set("topic", topic);
-          if (maxMergeHours) params.set("maxMergeHours", maxMergeHours);
-          if (goodFirstIssuesOnly) params.set("goodFirstIssuesOnly", "true");
-          if (hideBotHeavy) params.set("hideBotHeavy", "true");
-          if (sort !== "velocity") params.set("sort", sort);
+          const params = serializeDirectoryFilters(
+            {
+              q,
+              language,
+              topic,
+              maxMergeHours,
+              mergedWithinDays,
+              goodFirstIssuesOnly,
+              hideBotHeavy,
+              sort,
+              page,
+            },
+            { includePage: false }
+          );
           await fetchResults(params);
         }
       } catch {
@@ -309,9 +316,11 @@ export function DirectoryExplorer({
       language,
       topic,
       maxMergeHours,
+      mergedWithinDays,
       goodFirstIssuesOnly,
       hideBotHeavy,
       sort,
+      page,
       fetchResults,
     ]
   );
