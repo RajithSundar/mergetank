@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { getDb, ensureSchema } from "@/db";
 import { universityRequests } from "@/db/schema";
+import { checkRateLimit } from "@/lib/security";
 
 const requestSchema = z.object({
   slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -22,6 +23,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Sign in with GitHub first to submit a university request." },
       { status: 401 }
+    );
+  }
+
+  const rl = checkRateLimit(
+    `uni-req:${session.login.toLowerCase()}`,
+    5,
+    10 * 60_000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many university requests. Please wait ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
 

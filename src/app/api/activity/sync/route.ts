@@ -82,6 +82,7 @@ export async function POST() {
         "User-Agent": "MergeTank/0.1",
       },
       body: JSON.stringify({ query: gql }),
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!res.ok) {

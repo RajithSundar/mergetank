@@ -1,5 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb, ensureSchema } from "@/db";
+import { cached, invalidateCache } from "./cache";
 import {
   hallOfFame,
   userContributions,
@@ -112,15 +113,12 @@ export async function syncHallOfFame(): Promise<HallOfFameFounder[]> {
   await ensureSchema();
   const db = getDb();
 
-  const [existingRows, trackedRows, contribRows, profileRows] =
-    await Promise.all([
-      db.select().from(hallOfFame).orderBy(asc(hallOfFame.seatNumber)),
-      db.select().from(userTrackedRepos),
-      db.select().from(userContributions),
-      db.select().from(userProfiles),
-    ]);
+  const [trackedRows, contribRows, profileRows] = await Promise.all([
+    db.select().from(userTrackedRepos),
+    db.select().from(userContributions),
+    db.select().from(userProfiles),
+  ]);
 
-  // Refresh PR state (OPEN -> MERGED) & avatar/name for already-inducted founders
   const contribByKey = new Map(
     contribRows.map((c) => [
       `${c.login.toLowerCase()}:${c.repoFullName.toLowerCase()}#${c.prNumber}`,
@@ -134,88 +132,110 @@ export async function syncHallOfFame(): Promise<HallOfFameFounder[]> {
     ])
   );
 
-  for (const founder of existingRows) {
-    const k = `${founder.login.toLowerCase()}:${founder.repoFullName.toLowerCase()}#${founder.prNumber}`;
-    const latestPr = contribByKey.get(k);
-    const latestProfile = profilesByLogin.get(founder.login.toLowerCase());
-    const nextState = latestPr?.state ?? founder.prState;
-    const nextAvatar = latestProfile?.avatarUrl || founder.avatarUrl;
-    const nextName = latestProfile?.name ?? founder.name;
+  let changed = false;
 
-    if (
-      nextState !== founder.prState ||
-      nextAvatar !== founder.avatarUrl ||
-      nextName !== founder.name
-    ) {
-      await db
-        .update(hallOfFame)
-        .set({
-          prState: nextState,
-          avatarUrl: nextAvatar,
-          name: nextName,
-        })
-        .where(eq(hallOfFame.seatNumber, founder.seatNumber));
-      founder.prState = nextState;
-      founder.avatarUrl = nextAvatar;
-      founder.name = nextName;
+  const finalRows = await db.transaction(async (tx) => {
+    const existingRows = await tx
+      .select()
+      .from(hallOfFame)
+      .orderBy(asc(hallOfFame.seatNumber));
+
+    for (const founder of existingRows) {
+      const k = `${founder.login.toLowerCase()}:${founder.repoFullName.toLowerCase()}#${founder.prNumber}`;
+      const latestPr = contribByKey.get(k);
+      const latestProfile = profilesByLogin.get(founder.login.toLowerCase());
+      const nextState = latestPr?.state ?? founder.prState;
+      const nextAvatar = latestProfile?.avatarUrl || founder.avatarUrl;
+      const nextName = latestProfile?.name ?? founder.name;
+
+      if (
+        nextState !== founder.prState ||
+        nextAvatar !== founder.avatarUrl ||
+        nextName !== founder.name
+      ) {
+        await tx
+          .update(hallOfFame)
+          .set({
+            prState: nextState,
+            avatarUrl: nextAvatar,
+            name: nextName,
+          })
+          .where(eq(hallOfFame.seatNumber, founder.seatNumber));
+        changed = true;
+      }
     }
+
+    const remainingSeats = HALL_OF_FAME_CAP - existingRows.length;
+    if (remainingSeats > 0) {
+      const existingLogins = new Set(
+        existingRows.map((r) => r.login.toLowerCase())
+      );
+      const takenSeats = new Set(existingRows.map((r) => r.seatNumber));
+      const openSeats: number[] = [];
+      for (let s = 1; s <= HALL_OF_FAME_CAP; s++) {
+        if (!takenSeats.has(s)) openSeats.push(s);
+      }
+
+      const newFounders = selectQualifyingFounders(
+        trackedRows,
+        contribRows,
+        profilesByLogin,
+        existingLogins,
+        openSeats.length
+      );
+
+      for (let i = 0; i < newFounders.length; i++) {
+        const candidate = newFounders[i];
+        const seatNumber = openSeats[i];
+        await tx
+          .insert(hallOfFame)
+          .values({
+            seatNumber,
+            login: candidate.login,
+            name: candidate.name,
+            avatarUrl: candidate.avatarUrl,
+            repoFullName: candidate.repoFullName,
+            prNumber: candidate.prNumber,
+            prTitle: candidate.prTitle,
+            prUrl: candidate.prUrl,
+            prState: candidate.prState,
+            claimedAt: candidate.occurredAt,
+          })
+          .onConflictDoNothing();
+        changed = true;
+      }
+    }
+
+    return tx.select().from(hallOfFame).orderBy(asc(hallOfFame.seatNumber));
+  });
+
+  if (changed) {
+    invalidateCache("hall-of-fame:");
   }
 
-  const remainingSeats = HALL_OF_FAME_CAP - existingRows.length;
-  if (remainingSeats > 0) {
-    const existingLogins = new Set(
-      existingRows.map((r) => r.login.toLowerCase())
-    );
-    const takenSeats = new Set(existingRows.map((r) => r.seatNumber));
-    const openSeats: number[] = [];
-    for (let s = 1; s <= HALL_OF_FAME_CAP; s++) {
-      if (!takenSeats.has(s)) openSeats.push(s);
-    }
-
-    const newFounders = selectQualifyingFounders(
-      trackedRows,
-      contribRows,
-      profilesByLogin,
-      existingLogins,
-      openSeats.length
-    );
-
-    for (let i = 0; i < newFounders.length; i++) {
-      const candidate = newFounders[i];
-      const seatNumber = openSeats[i];
-      const record: HallOfFameFounder = {
-        seatNumber,
-        login: candidate.login,
-        name: candidate.name,
-        avatarUrl: candidate.avatarUrl,
-        repoFullName: candidate.repoFullName,
-        prNumber: candidate.prNumber,
-        prTitle: candidate.prTitle,
-        prUrl: candidate.prUrl,
-        prState: candidate.prState,
-        claimedAt: candidate.occurredAt,
-      };
-      await db.insert(hallOfFame).values(record).onConflictDoNothing();
-      existingRows.push(record);
-    }
-  }
-
-  return existingRows.sort((a, b) => a.seatNumber - b.seatNumber);
+  return finalRows;
 }
 
 /**
  * Returns all 10 Founding Seats (#1..#10), pairing each seat with its
- * inducted founder or null if still unclaimed.
+ * inducted founder or null if still unclaimed. Read-only & cached (60s).
  */
 export async function getHallOfFameSeats(): Promise<HallOfFameSeat[]> {
-  const founders = await syncHallOfFame();
-  const bySeat = new Map(founders.map((f) => [f.seatNumber, f]));
-  const seats: HallOfFameSeat[] = [];
-  for (let i = 1; i <= HALL_OF_FAME_CAP; i++) {
-    seats.push({
-      seatNumber: i,
-      founder: bySeat.get(i) ?? null,
-    });
-  }
-  return seats;
+  return cached("hall-of-fame:seats", 60_000, async () => {
+    await ensureSchema();
+    const db = getDb();
+    const founders = await db
+      .select()
+      .from(hallOfFame)
+      .orderBy(asc(hallOfFame.seatNumber));
+    const bySeat = new Map(founders.map((f) => [f.seatNumber, f]));
+    const seats: HallOfFameSeat[] = [];
+    for (let i = 1; i <= HALL_OF_FAME_CAP; i++) {
+      seats.push({
+        seatNumber: i,
+        founder: bySeat.get(i) ?? null,
+      });
+    }
+    return seats;
+  });
 }

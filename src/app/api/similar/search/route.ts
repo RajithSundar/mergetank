@@ -93,8 +93,13 @@ export async function POST(req: NextRequest) {
     cached("similar:corpus", 120_000, async () => {
       await ensureSchema();
       const db = getDb();
+      // shortcut: caps in-memory similarity corpus at top 1500 active repos to bound serverless RAM
       const [indexedRows, topicRows, profileRows] = await Promise.all([
-        db.select().from(repositories).orderBy(desc(repositories.velocityScore)),
+        db
+          .select()
+          .from(repositories)
+          .orderBy(desc(repositories.velocityScore))
+          .limit(1500),
         db.select().from(repoTopics),
         db.select().from(repoDeepProfiles),
       ]);
